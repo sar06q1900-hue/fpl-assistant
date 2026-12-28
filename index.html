@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FPL Assistant</title>
+<style>
+:root{color-scheme:dark;--bg:#24002b;--panel:#35063e;--text:#f7effa;--mute:#c3a9ca;--green:#00ff87;--warn:#ffc857}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}
+h1{font-size:1.6rem}h2{font-size:1.1rem;margin:28px 0 8px;color:var(--green)}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input,select,button{font:inherit;padding:10px;border-radius:6px;border:1px solid var(--mute);background:var(--panel);color:var(--text)}
+button{background:var(--green);color:var(--bg);border:0;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--panel)}
+small{color:var(--mute);display:block}.warn{color:var(--warn)}b.n{color:var(--green)}
+</style></head><body><main>
+<h1>FPL Assistant</h1>
+<form id="f"><input id="id" inputmode="numeric" placeholder="Team ID" required>
+<select id="free" aria-label="Free transfers"><option value="1">1 free transfer</option><option value="2">2 free transfers</option><option value="3">3 free transfers</option><option value="4">4 free transfers</option><option value="5">5 free transfers</option></select>
+<button>Analyse team</button></form>
+<div id="out" aria-live="polite"></div>
+</main><script>
+const out=document.getElementById('out');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const player=(p,tag='')=>`<div class="row"><div>${esc(p.name)} ${tag}<small>${esc(p.club)}, £${p.price}m, ${esc(p.opponents)}</small>${p.news?`<small class="warn">${esc(p.news)}</small>`:''}</div><div><b class="n">${p.next}</b><small>5 GW: ${p.five}</small></div></div>`;
+const move=m=>`<div class="row"><div>${esc(m.out.name)} out, ${esc(m.in.name)} in<small>Bank after: £${m.bank_after}m</small></div><b class="n">+${m.gain}</b></div>`;
+document.getElementById('f').onsubmit=async e=>{
+ e.preventDefault();out.textContent='Loading…';
+ try{
+  const r=await fetch(`/api/team?id=${encodeURIComponent(id.value)}&free=${free.value}`),d=await r.json();
+  if(!r.ok)throw new Error(d.error);
+  const c=d.captains;
+  out.innerHTML=`<h2>${esc(d.team.name)}, gameweek ${d.gw}</h2>
+  <p>Deadline: ${new Date(d.deadline).toLocaleString()}<br>Rank: ${esc(d.team.rank)}, points: ${esc(d.team.points)}, bank: £${d.bank}m<br>Projected XI with captain: <b class="n">${d.total}</b></p>
+  <h2>Captain choices</h2>${c.map((p,i)=>player(p,i==0?'(captain)':i==1?'(vice)':'')).join('')}
+  <h2>Starting XI</h2>${d.xi.map(p=>player(p)).join('')}
+  <h2>Bench, in order</h2>${d.bench.map(p=>player(p)).join('')}
+  <h2>Suggested transfer plan</h2>${d.plan.map(move).join('')||'<p>Save your transfer. No move gains at least 2 points over 5 gameweeks.</p>'}
+  <h2>Best single transfers</h2>${d.single.map(move).join('')||'<p>No improvement found.</p>'}
+  <p><small>Projections are estimates. Squad is from GW${d.team.picks_from_gw}, so later transfers are not shown. Selling prices may be lower than the prices used here. Data fetched by ${d.updated}, cached up to 5 minutes.</small></p>`;
+ }catch(err){out.textContent=err.message}
+};
+</script></body></html>

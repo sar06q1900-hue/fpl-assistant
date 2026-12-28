@@ -28,7 +28,8 @@ def analyse(boot, fixtures, picks, free):
         # Later gameweeks: a doubtful player is discounted by half as much
         later = sum(weeks[1:]) * (0.5 + chance / 200)
         opp = games.get((p["team"], nxt["id"]), [])
-        return {"id": p["id"], "name": p["web_name"], "club": clubs[p["team"]], "team": p["team"],
+        factor = 0.5 + chance / 200
+        return {"by_gw": [first] + [w * factor for w in weeks[1:]], "id": p["id"], "name": p["web_name"], "club": clubs[p["team"]], "team": p["team"],
                 "pos": p["element_type"], "price": p["now_cost"] / 10, "chance": chance,
                 "news": p.get("news", ""), "next": round(first, 1), "five": round(first + later, 1),
                 "opponents": ", ".join(o for o, _ in opp) or "Blank"}
@@ -48,9 +49,23 @@ def analyse(boot, fixtures, picks, free):
     bench = sorted([p for p in squad if p not in xi], key=lambda p: (p["pos"] != 1, -p["next"]))
     captains = sorted(xi, key=lambda p: -p["next"])[:5]
 
+    def value(team):
+        """Projected points of the best legal XI, chosen afresh each gameweek."""
+        total = 0
+        for w in range(HORIZON):
+            pos = {1: [], 2: [], 3: [], 4: []}
+            for p in team:
+                pos[p["pos"]].append(p["by_gw"][w])
+            for scores in pos.values():
+                scores.sort(reverse=True)
+            rest = sorted(pos[2][3:] + pos[3][2:] + pos[4][1:], reverse=True)
+            total += sum(pos[1][:1] + pos[2][:3] + pos[3][:2] + pos[4][:1] + rest[:4])
+        return total
+
     def moves(current, money, used_out):
         ids = {p["id"] for p in current}
         found = []
+        base = value(current)
         for out in current:
             if out["id"] in used_out:
                 continue
@@ -59,8 +74,10 @@ def analyse(boot, fixtures, picks, free):
                     continue
                 if new["chance"] < 75 or sum(p["team"] == new["team"] for p in current if p != out) >= 3:
                     continue
-                gain = new["five"] - out["five"]
-                if gain > 0:
+                if new["five"] <= out["five"]:
+                    continue
+                gain = value([new if p is out else p for p in current]) - base
+                if gain >= 0.5:
                     found.append({"out": out, "in": new, "gain": round(gain, 1),
                                   "bank_after": round(money + out["price"] - new["price"], 1)})
         return sorted(found, key=lambda m: -m["gain"])

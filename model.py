@@ -29,7 +29,9 @@ def analyse(boot, fixtures, picks, free):
         later = sum(weeks[1:]) * (0.5 + chance / 200)
         opp = games.get((p["team"], nxt["id"]), [])
         factor = 0.5 + chance / 200
-        return {"by_gw": [first] + [w * factor for w in weeks[1:]], "id": p["id"], "name": p["web_name"], "club": clubs[p["team"]], "team": p["team"],
+        diffs = [d for gw in range(nxt["id"], nxt["id"] + HORIZON) for _, d in games.get((p["team"], gw), [])]
+        return {"form": float(p["form"]), "fdr": round(sum(diffs) / len(diffs), 1) if diffs else None,
+                "fall": p.get("cost_change_event", 0) < 0, "by_gw": [first] + [w * factor for w in weeks[1:]], "id": p["id"], "name": p["web_name"], "club": clubs[p["team"]], "team": p["team"],
                 "pos": p["element_type"], "price": p["now_cost"] / 10, "chance": chance,
                 "news": p.get("news", ""), "next": round(first, 1), "five": round(first + later, 1),
                 "opponents": ", ".join(o for o, _ in opp) or "Blank"}

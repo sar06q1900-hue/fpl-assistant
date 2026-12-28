@@ -14,6 +14,7 @@ button{background:var(--green);color:var(--bg);border:0;font-weight:700}
 small{color:var(--mute);display:block}.warn{color:var(--warn)}b.n{color:var(--green)}
 </style></head><body><main>
 <h1>FPL Assistant</h1>
+<p><small>Team ID is the number after /entry/ in the address of your Points page on the FPL site. No login needed.</small></p>
 <form id="f"><input id="id" inputmode="numeric" placeholder="Team ID" required>
 <select id="free" aria-label="Free transfers"><option value="1">1 free transfer</option><option value="2">2 free transfers</option><option value="3">3 free transfers</option><option value="4">4 free transfers</option><option value="5">5 free transfers</option></select>
 <button>Analyse team</button></form>
@@ -22,15 +23,20 @@ small{color:var(--mute);display:block}.warn{color:var(--warn)}b.n{color:var(--gr
 const out=document.getElementById('out');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const player=(p,tag='')=>`<div class="row"><div>${esc(p.name)} ${tag}<small>${esc(p.club)}, £${p.price}m, ${esc(p.opponents)}</small>${p.news?`<small class="warn">${esc(p.news)}</small>`:''}</div><div><b class="n">${p.next}</b><small>5 GW: ${p.five}</small></div></div>`;
-const move=m=>`<div class="row"><div>${esc(m.out.name)} out, ${esc(m.in.name)} in<small>Bank after: £${m.bank_after}m</small></div><b class="n">+${m.gain}</b></div>`;
+const why=p=>`form ${p.form}, fixture difficulty ${p.fdr??'none'}`;
+const dot=m=>m.gain>=10&&m.in.chance==100?'🟢 High':m.gain>=4?'🟡 Medium':'🔴 Low';
+const move=m=>`<div class="row"><div>${esc(m.out.name)} out, ${esc(m.in.name)} in<small>Out: ${why(m.out)}</small><small>In: ${why(m.in)}</small><small>${dot(m)} confidence, bank after £${m.bank_after}m</small></div><b class="n">+${m.gain}</b></div>`;
 document.getElementById('f').onsubmit=async e=>{
- e.preventDefault();out.textContent='Loading…';
+ e.preventDefault();out.textContent='Fetching your team…';
+ const slow=setTimeout(()=>out.textContent='The server is waking up, this can take about a minute…',5000);
  try{
   const r=await fetch(`/api/team?id=${encodeURIComponent(id.value)}&free=${free.value}`),d=await r.json();
   if(!r.ok)throw new Error(d.error);
   const c=d.captains;
+  const alerts=[...d.xi,...d.bench].flatMap(p=>[(p.chance<100||p.news)?`${p.name}: ${p.news||'may not play'} (${p.chance}% chance)`:null,p.fall?`${p.name}: price has dropped this gameweek`:null]).filter(Boolean);
   out.innerHTML=`<h2>${esc(d.team.name)}, gameweek ${d.gw}</h2>
   <p>Deadline: ${new Date(d.deadline).toLocaleString()}<br>Rank: ${esc(d.team.rank)}, points: ${esc(d.team.points)}, bank: £${d.bank}m<br>Projected XI with captain: <b class="n">${d.total}</b></p>
+  <h2>Alerts</h2>${alerts.map(a=>`<p class="warn">${esc(a)}</p>`).join('')||'<p>No flags from FPL right now.</p>'}
   <h2>Captain choices</h2>${c.map((p,i)=>player(p,i==0?'(captain)':i==1?'(vice)':'')).join('')}
   <h2>Starting XI</h2>${d.xi.map(p=>player(p)).join('')}
   <h2>Bench, in order</h2>${d.bench.map(p=>player(p)).join('')}
@@ -38,5 +44,6 @@ document.getElementById('f').onsubmit=async e=>{
   <h2>Best single transfers</h2>${d.single.map(move).join('')||'<p>No improvement found.</p>'}
   <p><small>Projections are estimates. Squad is from GW${d.team.picks_from_gw}, so later transfers are not shown. Selling prices may be lower than the prices used here. Data fetched by ${d.updated}, cached up to 5 minutes.</small></p>`;
  }catch(err){out.textContent=err.message}
+ finally{clearTimeout(slow)}
 };
 </script></body></html>

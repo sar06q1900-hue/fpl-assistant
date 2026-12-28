@@ -33,6 +33,36 @@ def team_report(team_id, free):
     report["updated"] = time.strftime("%Y-%m-%d %H:%M")
     return report
 
+ASKED = []  # times of recent questions
+
+def ask(report, question):
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise ValueError("AI is not set up: add GROQ_API_KEY in Render.")
+    ASKED[:] = [t for t in ASKED if time.time() - t < 3600]
+    if len(ASKED) >= 20:
+        raise ValueError("Question limit reached. Try again in an hour.")
+    ASKED.append(time.time())
+    for p in report["xi"] + report["bench"]:
+        p.pop("by_gw", None)
+    for m in report["plan"] + report["single"]:
+        m["out"], m["in"] = ({k: v for k, v in p.items() if k != "by_gw"} for p in (m["out"], m["in"]))
+    system = ("You are a Fantasy Premier League assistant. Use only the JSON data given. "
+              "Never invent numbers, fixtures or news. If something is not in the data, say it is not available. "
+              "Do not calculate points hits. next and five are estimates. "
+              "Answer briefly in the language of the question.")
+    body = {"model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"), "temperature": 0.2,
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": question[:300] + "\n\nDATA:\n" + json.dumps(report)}]}
+    req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                                  "User-Agent": "fpl-assistant/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)["choices"][0]["message"]["content"]
+    except urllib.error.HTTPError as e:
+        raise ValueError(f"The AI service returned error {e.code}.")
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, code, body, kind="application/json"):
         self.send_response(code)
@@ -46,13 +76,17 @@ class Handler(BaseHTTPRequestHandler):
             here = os.path.dirname(os.path.abspath(__file__))
             with open(os.path.join(here, "index.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html")
-        if url.path != "/api/team":
+        if url.path not in ("/api/team", "/api/ask"):
             return self.send(404, b'{"error":"Not found"}')
         q = parse_qs(url.query)
         try:
             team_id = int(q["id"][0])
             free = max(1, min(5, int(q.get("free", ["1"])[0])))
-            self.send(200, json.dumps(team_report(team_id, free)).encode())
+            report = team_report(team_id, free)
+            if url.path == "/api/ask":
+                report["free_transfers"] = free
+                report = {"answer": ask(report, q["q"][0])}
+            self.send(200, json.dumps(report).encode())
         except urllib.error.HTTPError as e:
             msg = "Team ID not found." if e.code == 404 else f"FPL API returned {e.code}. Try again shortly."
             self.send(502, json.dumps({"error": msg}).encode())

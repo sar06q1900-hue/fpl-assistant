@@ -18,6 +18,9 @@ small{color:var(--mute);display:block}.warn{color:var(--warn)}b.n{color:var(--gr
 <form id="f"><input id="id" inputmode="numeric" placeholder="Team ID" required>
 <select id="free" aria-label="Free transfers"><option value="1">1 free transfer</option><option value="2">2 free transfers</option><option value="3">3 free transfers</option><option value="4">4 free transfers</option><option value="5">5 free transfers</option></select>
 <button>Analyse team</button></form>
+<h2>Ask the assistant</h2>
+<form id="a"><input id="q" placeholder="Who should I captain?" maxlength="300" required><button>Ask</button></form>
+<p id="ans" aria-live="polite" style="white-space:pre-wrap" dir="auto"></p>
 <div id="out" aria-live="polite"></div>
 </main><script>
 const out=document.getElementById('out');
@@ -45,5 +48,14 @@ document.getElementById('f').onsubmit=async e=>{
   <p><small>Projections are estimates. Squad is from GW${d.team.picks_from_gw}, so later transfers are not shown. Selling prices may be lower than the prices used here. Data fetched by ${d.updated}, cached up to 5 minutes.</small></p>`;
  }catch(err){out.textContent=err.message}
  finally{clearTimeout(slow)}
+};
+document.getElementById('a').onsubmit=async e=>{
+ e.preventDefault();
+ if(!id.value){ans.textContent='Enter your Team ID first.';return}
+ ans.textContent='Thinking…';
+ try{
+  const r=await fetch(`/api/ask?id=${encodeURIComponent(id.value)}&free=${free.value}&q=${encodeURIComponent(q.value)}`),d=await r.json();
+  ans.textContent=d.answer||d.error;
+ }catch(err){ans.textContent='Could not reach the server. Try again.'}
 };
 </script></body></html>

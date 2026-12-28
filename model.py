@@ -96,6 +96,12 @@ def analyse(boot, fixtures, picks, free):
         money = m["bank_after"]
         done.add(m["in"]["id"])
 
-    return {"gw": nxt["id"], "deadline": nxt["deadline_time"], "bank": bank, "xi": sorted(xi, key=lambda p: p["pos"]),
+    def line(p):
+        return f'{p["name"]}|{p["club"]}|{p["pos"]}|{p["price"]}|{p["next"]}|{p["five"]}|{p["chance"]}|{p["news"]}'
+    top = {p["id"] for p in sorted(players.values(), key=lambda p: -p["five"])[:50]}
+    top |= {e["id"] for e in boot["elements"] if float(e.get("selected_by_percent") or 0) >= 8}
+    others = [line(players[i]) for i in sorted(top)]
+
+    return {"others": others, "squad_lines": [line(p) for p in squad], "gw": nxt["id"], "deadline": nxt["deadline_time"], "bank": bank, "xi": sorted(xi, key=lambda p: p["pos"]),
             "bench": bench, "captains": captains, "single": moves(squad, bank, set())[:5], "plan": plan,
             "total": round(sum(p["next"] for p in xi) + captains[0]["next"], 1)}

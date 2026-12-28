@@ -43,17 +43,20 @@ def ask(report, question):
     if len(ASKED) >= 20:
         raise ValueError("Question limit reached. Try again in an hour.")
     ASKED.append(time.time())
-    for p in report["xi"] + report["bench"]:
-        p.pop("by_gw", None)
-    for m in report["plan"] + report["single"]:
-        m["out"], m["in"] = ({k: v for k, v in p.items() if k != "by_gw"} for p in (m["out"], m["in"]))
+    moves = lambda ms: [f'{m["out"]["name"]} -> {m["in"]["name"]} (+{m["gain"]})' for m in ms]
+    data = {"gameweek": report["gw"], "bank": report["bank"], "free_transfers": report["free_transfers"],
+            "columns": "name|club|position(1 GK,2 DEF,3 MID,4 FWD)|price|next_gw_estimate|5_gw_estimate|chance_of_playing|news",
+            "my_squad": report["squad_lines"], "other_players": report["others"],
+            "suggested_plan": moves(report["plan"]), "best_single_moves": moves(report["single"]),
+            "captain_options": [p["name"] for p in report["captains"]]}
     system = ("You are a Fantasy Premier League assistant. Use only the JSON data given. "
               "Never invent numbers, fixtures or news. If something is not in the data, say it is not available. "
               "Do not calculate points hits. next and five are estimates. "
+              "The question may spell player names in Arabic: match them to the names in the data. "
               "Answer briefly in the language of the question.")
     body = {"model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"), "temperature": 0.2,
             "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": question[:300] + "\n\nDATA:\n" + json.dumps(report)}]}
+                         {"role": "user", "content": question[:300] + "\n\nDATA:\n" + json.dumps(data, ensure_ascii=False)}]}
     req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", json.dumps(body).encode(),
                                  {"Authorization": "Bearer " + key, "Content-Type": "application/json",
                                   "User-Agent": "fpl-assistant/1.0"})
